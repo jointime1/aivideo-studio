@@ -1,0 +1,34 @@
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Python environments & caches
+pipeline-py/.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Node / Remotion build artifacts
+studio/node_modules/
+studio/.remotion/
+studio/build/
+studio/out/
+
+# Raw recordings, intermediate work files & rendered outputs (large binaries)
+/*.mp4
+/*.mov
+/*.mkv
+/*.webm
+/*.wav
+/*.m4a
+work/
+output/
+input/
+
+# Session-specific media & generated audio bed in studio/public
+# (Keep reusable Blender 5.3 PBR assets: blender_hero_3d.mp4, blender_corridor_3d.mp4, blender_thumb_bg.png, hero_monolith.glb)
+studio/public/welcome_clean*.mp4
+studio/public/ambient_bed.wav
