@@ -59,7 +59,7 @@ export const BlenderHeroOutro: React.FC<BlenderOutroProps> = ({
         overflow: "hidden",
       }}
     >
-      {withSfx && <Audio src="https://remotion.media/whoosh.wav" volume={0.28} />}
+      {withSfx && <Audio src={staticFile("sfx/whoosh.wav")} volume={0.28} />}
       <Audio src={staticFile("ambient_bed.wav")} volume={musicVol} />
 
       {/* Blender 5.3 EEVEE Next 3D PBR Render */}

@@ -3,6 +3,7 @@ import {
   AbsoluteFill,
   interpolate,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
@@ -15,6 +16,7 @@ export interface KeyMetricProps {
   metricValue: string;
   metricLabel: string;
   explanation: string;
+  variant?: "glb" | "matrix" | "monolith" | "orbit";
   withSfx?: boolean;
 }
 
@@ -23,6 +25,7 @@ export const KeyMetricCard3D: React.FC<KeyMetricProps> = ({
   metricValue,
   metricLabel,
   explanation,
+  variant = "glb",
   withSfx = true,
 }) => {
   const frame = useCurrentFrame();
@@ -47,8 +50,8 @@ export const KeyMetricCard3D: React.FC<KeyMetricProps> = ({
         overflow: "hidden",
       }}
     >
-      {withSfx && <Audio src="https://remotion.media/ding.wav" volume={0.28} />}
-      <Scene3D variant="matrix" accent={COLORS.accent} offsetX={2.15} />
+      {withSfx && <Audio src={staticFile("sfx/ding.wav")} volume={0.28} />}
+      <Scene3D variant={variant} accent={COLORS.accent} offsetX={2.15} />
 
       <AbsoluteFill
         style={{

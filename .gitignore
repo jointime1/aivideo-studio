@@ -28,7 +28,10 @@ work/
 output/
 input/
 
-# Session-specific media & generated audio bed in studio/public
-# (Keep reusable Blender 5.3 PBR assets: blender_hero_3d.mp4, blender_corridor_3d.mp4, blender_thumb_bg.png, hero_monolith.glb)
+# Session-specific media & generated audio beds in studio/public
+# (Keep reusable Blender 5.3 PBR assets & compact offline SFX pack)
 studio/public/welcome_clean*.mp4
 studio/public/ambient_bed.wav
+studio/public/music/
+studio/public/shorts_audio/
+studio/public/_short_tmp/

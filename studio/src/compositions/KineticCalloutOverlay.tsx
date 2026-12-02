@@ -3,6 +3,7 @@ import {
   AbsoluteFill,
   interpolate,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
@@ -48,7 +49,7 @@ export const KineticCalloutOverlay: React.FC<KineticCalloutProps> = ({
 
   return (
     <AbsoluteFill style={{ backgroundColor: "transparent", pointerEvents: "none" }}>
-      {withSfx && <Audio src="https://remotion.media/ding.wav" volume={0.22} />}
+      {withSfx && <Audio src={staticFile("sfx/ding.wav")} volume={0.22} />}
 
       <div
         style={{

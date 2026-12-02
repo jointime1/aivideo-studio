@@ -2,6 +2,7 @@
 """Edit Decision List (EDL) & Visual QA utilities for long-form video editing."""
 
 import argparse
+from fractions import Fraction
 import json
 import subprocess
 from pathlib import Path
@@ -21,7 +22,7 @@ def probe_video(path: Path) -> dict:
         "width": int(vstream["width"]),
         "height": int(vstream["height"]),
         "duration": float(data["format"]["duration"]),
-        "fps": eval(vstream["avg_frame_rate"]),
+        "fps": float(Fraction(vstream["avg_frame_rate"])),
     }
 
 

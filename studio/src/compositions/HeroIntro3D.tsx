@@ -78,7 +78,7 @@ export const HeroIntro3D: React.FC<HeroIntroProps> = ({
         overflow: "hidden",
       }}
     >
-      {withSfx && <Audio src="https://remotion.media/whoosh.wav" volume={0.35} />}
+      {withSfx && <Audio src={staticFile("sfx/whoosh.wav")} volume={0.35} />}
       {musicFile && <Audio src={staticFile(musicFile)} volume={musicVol} trimBefore={423} />}
 
       {/* Blender 5.3 PBR 3D Hero Loop shifted slightly right for editorial balance */}

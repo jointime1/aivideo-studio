@@ -29,7 +29,26 @@ def parse_args():
     p.add_argument("--width", type=int, default=1920)
     p.add_argument("--height", type=int, default=1080)
     p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--codec", choices=["h264", "hevc"], default="h264")
+    p.add_argument("--keep-frames", action="store_true", help="Keep intermediate PNG sequence")
     return p.parse_args(argv)
+
+
+def detect_ffmpeg_vcodec(codec: str = "h264") -> list[str]:
+    import subprocess
+
+    enc_out = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    if codec == "hevc":
+        if "hevc_videotoolbox" in enc_out:
+            return ["-c:v", "hevc_videotoolbox", "-q:v", "72", "-tag:v", "hvc1"]
+        if "hevc_nvenc" in enc_out:
+            return ["-c:v", "hevc_nvenc", "-preset", "p5", "-rc", "vbr", "-cq", "18", "-b:v", "0", "-tag:v", "hvc1"]
+        return ["-c:v", "libx265", "-preset", "medium", "-crf", "18", "-tag:v", "hvc1"]
+    if "h264_videotoolbox" in enc_out:
+        return ["-c:v", "h264_videotoolbox", "-q:v", "72"]
+    if "h264_nvenc" in enc_out:
+        return ["-c:v", "h264_nvenc", "-preset", "p4", "-rc", "vbr", "-cq", "17", "-b:v", "0"]
+    return ["-c:v", "libx264", "-preset", "medium", "-crf", "17"]
 
 
 def clear_scene():
@@ -269,18 +288,22 @@ def main():
     bpy.ops.render.render(animation=True)
 
     out_video.parent.mkdir(parents=True, exist_ok=True)
+    vcodec = detect_ffmpeg_vcodec(args.codec)
     subprocess.run(
         [
             "ffmpeg", "-y",
             "-framerate", str(args.fps),
             "-i", str(frames_dir / "frame_%04d.png"),
-            "-c:v", "h264_videotoolbox", "-b:v", "12M",
+            *vcodec,
             "-pix_fmt", "yuv420p", "-movflags", "+faststart",
             str(out_video),
         ],
         check=True,
     )
-    print(f"[blender] Done -> {out_video}")
+    if not args.keep_frames:
+        import shutil
+        shutil.rmtree(frames_dir, ignore_errors=True)
+    print(f"[blender] Done -> {out_video} ({vcodec[1]})")
 
 
 if __name__ == "__main__":

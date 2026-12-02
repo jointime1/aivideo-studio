@@ -1,42 +1,102 @@
 #!/usr/bin/env python3
-"""Hybrid Long-Form Video Assembler (Apple Silicon VideoToolbox + Remotion/Blender overlays).
+"""Hybrid Long-Form Video Assembler v3 (Cross-Platform GPU + AI Voice Mastering + OTIO).
 
-Reads an EDL JSON file describing:
-- output resolution/fps (default 1920x1080 @ 30fps or 60fps)
-- global audio mastering chain (denoise, highpass, compressor, loudnorm)
-- clip list:
-    * type="source": cuts from source video with smart crop/zoom preset + optional transparent overlay clips & SFX
-    * type="insert": full-screen Remotion/Blender rendered MP4 (e.g. 3D intro, chapter bumper, B-roll card)
-- optional background music bed with ducking and optional burned-in ASS subtitles
+Key v3 upgrades:
+- Quality-based hardware encoding for H.264, HEVC (10-bit ready), and AV1
+  (Apple Silicon VideoToolbox -> NVIDIA NVENC -> CPU libx264/libx265/libsvtav1)
+- Global 2-pass EBU R128 loudness normalization (eliminates chunk-to-chunk loudness drift!)
+- Optional AI voice enhancement (DeepFilterNet 3 / Resemble Enhance / FFmpeg studio chain)
+- Windows-safe FFmpeg ASS subtitle path escaping
+- Auto-generated YouTube chapters file (*_chapters.txt)
+- Optional OpenTimelineIO (.otio) export for DaVinci Resolve 18.5+ / Premiere 25.6+
 """
+
+from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+from enhance_voice import process_voice, two_pass_loudnorm
 
-_CACHED_ENCODER: list[str] | None = None
+_CACHED_ENCODERS_TXT: str | None = None
 
 
-def detect_video_encoder(bitrate: str) -> list[str]:
-    """Auto-detect fastest available H.264 encoder (Apple Silicon -> NVIDIA -> CPU libx264)."""
-    global _CACHED_ENCODER
-    if _CACHED_ENCODER is None:
-        enc_out = subprocess.run(
+def _get_ffmpeg_encoders() -> str:
+    global _CACHED_ENCODERS_TXT
+    if _CACHED_ENCODERS_TXT is None:
+        _CACHED_ENCODERS_TXT = subprocess.run(
             ["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True
         ).stdout
-        if "h264_videotoolbox" in enc_out:
-            _CACHED_ENCODER = ["-c:v", "h264_videotoolbox", "-b:v"]
-        elif "h264_nvenc" in enc_out:
-            _CACHED_ENCODER = ["-c:v", "h264_nvenc", "-preset", "p4", "-b:v"]
-        else:
-            _CACHED_ENCODER = ["-c:v", "libx264", "-preset", "medium", "-b:v"]
-        print(f"[encoder] Using {_CACHED_ENCODER[1]}", flush=True)
-    return [*_CACHED_ENCODER, bitrate]
+    return _CACHED_ENCODERS_TXT
+
+
+def detect_video_encoder(
+    codec: str = "h264",
+    quality: int | None = 19,
+    bitrate: str | None = None,
+) -> list[str]:
+    """Auto-detect fastest hardware/software encoder for h264, hevc, or av1."""
+    enc_out = _get_ffmpeg_encoders()
+    codec = codec.lower()
+
+    if codec == "hevc":
+        if "hevc_videotoolbox" in enc_out:
+            args = ["-c:v", "hevc_videotoolbox", "-tag:v", "hvc1"]
+            args += ["-b:v", bitrate] if bitrate else ["-q:v", str(max(45, min(85, 100 - (quality or 19) * 2)))]
+            return args
+        if "hevc_nvenc" in enc_out:
+            args = ["-c:v", "hevc_nvenc", "-preset", "p5", "-tag:v", "hvc1"]
+            args += ["-b:v", bitrate] if bitrate else ["-rc", "vbr", "-cq", str(quality or 20), "-b:v", "0"]
+            return args
+        args = ["-c:v", "libx265", "-preset", "medium", "-tag:v", "hvc1"]
+        args += ["-b:v", bitrate] if bitrate else ["-crf", str(quality or 20)]
+        return args
+
+    if codec == "av1":
+        if "av1_nvenc" in enc_out:
+            args = ["-c:v", "av1_nvenc", "-preset", "p5"]
+            args += ["-b:v", bitrate] if bitrate else ["-rc", "vbr", "-cq", str(quality or 24), "-b:v", "0"]
+            return args
+        if "libsvtav1" in enc_out:
+            args = ["-c:v", "libsvtav1", "-preset", "6"]
+            args += ["-b:v", bitrate] if bitrate else ["-crf", str(quality or 26)]
+            return args
+        # Graceful fallback to HEVC if AV1 encoder isn't built in FFmpeg
+        return detect_video_encoder("hevc", quality=quality, bitrate=bitrate)
+
+    # Default: H.264
+    if "h264_videotoolbox" in enc_out:
+        args = ["-c:v", "h264_videotoolbox"]
+        args += ["-b:v", bitrate] if bitrate else ["-q:v", str(max(45, min(85, 100 - (quality or 19) * 2)))]
+        return args
+    if "h264_nvenc" in enc_out:
+        args = ["-c:v", "h264_nvenc", "-preset", "p4"]
+        args += ["-b:v", bitrate] if bitrate else ["-rc", "vbr", "-cq", str(quality or 19), "-b:v", "0"]
+        return args
+    args = ["-c:v", "libx264", "-preset", "medium"]
+    args += ["-b:v", bitrate] if bitrate else ["-crf", str(quality or 19)]
+    return args
+
+
+def escape_ffmpeg_filter_path(path: Path) -> str:
+    """Safely escape Windows drive colons (C:\\...) and backslashes for FFmpeg filter strings."""
+    posix = path.resolve().as_posix()
+    posix = posix.replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+    return posix
+
+
+def probe_duration(path: Path) -> float:
+    out = subprocess.check_output(
+        ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_format", str(path)],
+        text=True,
+    )
+    return float(json.loads(out)["format"]["duration"])
 
 
 def run(cmd: list[str], label: str = "") -> None:
@@ -50,56 +110,48 @@ def run(cmd: list[str], label: str = "") -> None:
 
 
 def build_crop_filter(crop_cfg: dict | None, out_w: int, out_h: int, fps: int) -> str:
-    """Build video filter for reframing (e.g. ultrawide 3440x1440 -> 1920x1080).
-    Applies fps decimation BEFORE heavy scaling for 2x+ faster Apple Silicon throughput.
-    """
+    """Build video filter for reframing (e.g. ultrawide 3440x1440 -> 1920x1080 or 2560x1440)."""
     parts = [f"fps={fps}"]
     if crop_cfg:
         mode = crop_cfg.get("mode", "crop")
         if mode == "crop":
-            w = crop_cfg["w"]
-            h = crop_cfg["h"]
-            x = crop_cfg["x"]
-            y = crop_cfg["y"]
+            w, h, x, y = crop_cfg["w"], crop_cfg["h"], crop_cfg["x"], crop_cfg["y"]
             parts.append(f"crop={w}:{h}:{x}:{y}")
-            parts.append(f"scale={out_w}:{out_h}:flags=bicubic")
+            parts.append(f"scale={out_w}:{out_h}:flags=lanczos")
         elif mode == "crop_fit":
-            w = crop_cfg["w"]
-            h = crop_cfg["h"]
-            x = crop_cfg["x"]
-            y = crop_cfg["y"]
+            w, h, x, y = crop_cfg["w"], crop_cfg["h"], crop_cfg["x"], crop_cfg["y"]
             bg = crop_cfg.get("bg", "0x0B0C10")
             parts.append(f"crop={w}:{h}:{x}:{y}")
-            parts.append(f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=bicubic")
+            parts.append(f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos")
             parts.append(f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:color={bg}")
         elif mode == "fit_blur":
             return (
                 f"fps={fps},split=2[bg][fg];"
                 f"[bg]scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
                 f"crop={out_w}:{out_h},boxblur=24:4,eq=brightness=-0.12[bgb];"
-                f"[fg]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease[fgf];"
+                f"[fg]scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos[fgf];"
                 f"[bgb][fgf]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p"
             )
         elif mode == "fit_dark":
             bg = crop_cfg.get("bg", "0x0B0D14")
-            parts.append(f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=bicubic")
+            parts.append(f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos")
             parts.append(f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:color={bg}")
         elif mode == "pip":
             m = crop_cfg["main"]
             p = crop_cfg["pip"]
             bg = crop_cfg.get("bg", "0x0B0C10")
             border = p.get("border", "0xE64002")
-            pw = p.get("out_w", 320)
-            ph = p.get("out_h", 180)
+            pw = p.get("out_w", int(out_w * 0.17))
+            ph = p.get("out_h", int(out_h * 0.17))
             px = p.get("out_x", out_w - pw - 36)
             py = p.get("out_y", out_h - ph - 36)
             return (
                 f"fps={fps},split=2[m0][p0];"
                 f"[m0]crop={m['w']}:{m['h']}:{m['x']}:{m['y']},"
-                f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=bicubic,"
+                f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos,"
                 f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:color={bg}[main];"
                 f"[p0]crop={p['w']}:{p['h']}:{p['x']}:{p['y']},"
-                f"scale={pw}:{ph}:flags=bicubic,"
+                f"scale={pw}:{ph}:flags=lanczos,"
                 f"pad={pw+6}:{ph+6}:3:3:color={border}[pip];"
                 f"[main][pip]overlay={px}:{py},setsar=1,format=yuv420p"
             )
@@ -116,7 +168,7 @@ def build_crop_filter(crop_cfg: dict | None, out_w: int, out_h: int, fps: int) -
             parts.append("setsar=1,format=yuv420p")
             return ",".join(parts)
     else:
-        parts.append(f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=bicubic")
+        parts.append(f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos")
         parts.append(f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:color=0x0B0D14")
 
     parts.append("setsar=1")
@@ -132,8 +184,9 @@ def render_source_clip(
     out_w: int,
     out_h: int,
     fps: int,
-    audio_filter: str,
-    bitrate: str,
+    chunk_audio_filter: str,
+    vcodec_args: list[str],
+    fade_sec: float = 0.02,
 ) -> None:
     src = Path(clip.get("source", default_source))
     start = float(clip["start"])
@@ -148,7 +201,6 @@ def render_source_clip(
     vf_base = build_crop_filter(crop_cfg, out_w, out_h, fps)
     overlays = clip.get("overlays", [])
 
-    # Build ffmpeg inputs & detect whether any overlay carries SFX audio
     cmd = ["ffmpeg", "-y", "-ss", f"{start:.4f}", "-t", f"{dur:.4f}", "-i", str(src)]
     ov_has_audio: list[bool] = []
     for ov in overlays:
@@ -161,10 +213,7 @@ def render_source_clip(
         has_a = any(s.get("codec_type") == "audio" for s in json.loads(probe).get("streams", []))
         ov_has_audio.append(has_a)
 
-    # Build filter_complex
-    fc_parts = []
-    fc_parts.append(f"[0:v]{vf_base}[v0]")
-
+    fc_parts = [f"[0:v]{vf_base}[v0]"]
     cur_v = "v0"
     sfx_labels: list[str] = []
     for idx, (ov, has_a) in enumerate(zip(overlays, ov_has_audio), start=1):
@@ -184,8 +233,14 @@ def render_source_clip(
             )
             sfx_labels.append(f"[sfx{idx}]")
 
-    # Audio chain with slight fade-in/out to avoid cut clicks + optional overlay SFX mix
-    af = f"{audio_filter},afade=t=in:st=0:d=0.02,afade=t=out:st={max(0, dur-0.025):.4f}:d=0.025,aresample=48000,aformat=channel_layouts=stereo"
+    # Gentle per-chunk cleanup + anti-click fades (global 2-pass loudnorm runs ONCE at final master!)
+    fade_out_st = max(0.0, dur - fade_sec)
+    prefix = f"{chunk_audio_filter}," if chunk_audio_filter else ""
+    af = (
+        f"{prefix}afade=t=in:st=0:d={fade_sec:.4f},"
+        f"afade=t=out:st={fade_out_st:.4f}:d={fade_sec:.4f},"
+        "aresample=48000,aformat=channel_layouts=stereo"
+    )
     if sfx_labels:
         fc_parts.append(f"[0:a]{af}[amain]")
         mix_inputs = "[amain]" + "".join(sfx_labels)
@@ -199,9 +254,9 @@ def render_source_clip(
         "-filter_complex", ";".join(fc_parts),
         "-map", f"[{cur_v}]",
         "-map", "[aout]",
-        *detect_video_encoder(bitrate),
+        *vcodec_args,
         "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+        "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
         "-movflags", "+faststart",
         str(out_path),
     ])
@@ -214,10 +269,9 @@ def render_insert_clip(
     out_w: int,
     out_h: int,
     fps: int,
-    bitrate: str,
+    vcodec_args: list[str],
 ) -> None:
     src = Path(clip["file"])
-    # Check if insert has audio stream
     probe = subprocess.check_output(
         ["ffprobe", "-v", "quiet", "-print_format", "json", "-show_streams", str(src)],
         text=True,
@@ -232,22 +286,56 @@ def render_insert_clip(
     cmd.extend([
         "-vf", f"scale={out_w}:{out_h}:force_original_aspect_ratio=decrease:flags=lanczos,"
                f"pad={out_w}:{out_h}:(ow-iw)/2:(oh-ih)/2:color=0x0B0D14,fps={fps},format=yuv420p",
-        *detect_video_encoder(bitrate), "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+        *vcodec_args, "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
     ])
     if not has_audio:
         cmd.extend(["-shortest", "-map", "0:v:0", "-map", "1:a:0"])
     else:
-        cmd.extend(["-af", "aresample=48000"])
+        cmd.extend(["-af", "aresample=48000,aformat=channel_layouts=stereo"])
     cmd.extend(["-movflags", "+faststart", str(out_path)])
     run(cmd, f"insert clip {src.name} -> {out_path.name}")
 
 
+def write_youtube_chapters(edl: dict, chunk_paths: list[Path], out_txt: Path) -> None:
+    """Compute exact output YouTube chapter timestamps from rendered chunks."""
+    cursor = 0.0
+    lines: list[str] = []
+    for clip, chunk in zip(edl["clips"], chunk_paths):
+        ch = clip.get("chapter")
+        if ch:
+            m, s = divmod(int(round(cursor)), 60)
+            h, m = divmod(m, 60)
+            ts = f"{h:02d}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+            lines.append(f"{ts} {ch}")
+        try:
+            cursor += probe_duration(chunk)
+        except Exception:
+            if clip.get("type", "source") == "source":
+                cursor += float(clip["end"]) - float(clip["start"])
+    if lines:
+        out_txt.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"[chapters] Wrote {len(lines)} YouTube chapters -> {out_txt}", flush=True)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description="Hybrid Long-Form Video Assembler v3")
     parser.add_argument("edl", type=Path, help="Path to EDL JSON")
     parser.add_argument("--out", type=Path, help="Override output MP4 path")
     parser.add_argument("--resume", action="store_true", help="Reuse valid existing chunks")
+    parser.add_argument("--codec", choices=["h264", "hevc", "av1"], default=None, help="Video codec override")
+    parser.add_argument("--quality", type=int, default=None, help="Quality CRF/CQ (lower=sharper, e.g. 18)")
+    parser.add_argument("--bitrate", default=None, help="Optional explicit bitrate (e.g. 12M) instead of CQ/CRF")
+    parser.add_argument("--workers", type=int, default=min(4, max(2, (os.cpu_count() or 4) // 2)))
+    parser.add_argument(
+        "--enhance-voice",
+        choices=["none", "auto", "deepfilternet", "resemble", "ffmpeg"],
+        default="none",
+        help="Run AI voice restoration on the final assembled audio track",
+    )
+    parser.add_argument("--lufs", type=float, default=-16.0, help="Target loudness for global 2-pass mastering")
+    parser.add_argument("--skip-global-master", action="store_true", help="Skip 2-pass global audio loudnorm")
+    parser.add_argument("--export-otio", type=Path, default=None, help="Also export editable OpenTimelineIO (.otio)")
     args = parser.parse_args()
 
     edl = json.loads(args.edl.read_text(encoding="utf-8"))
@@ -257,26 +345,32 @@ def main() -> None:
     out_w = int(edl.get("width", 1920))
     out_h = int(edl.get("height", 1080))
     fps = int(edl.get("fps", 30))
-    bitrate = edl.get("bitrate", "10M")
+    codec = args.codec or edl.get("codec", "h264")
+    quality = args.quality if args.quality is not None else edl.get("quality", 19)
+    bitrate = args.bitrate or edl.get("bitrate")  # None -> quality-based VBR (recommended!)
+    vcodec_args = detect_video_encoder(codec=codec, quality=quality, bitrate=bitrate)
+    print(f"[encoder] {codec.upper()} args: {' '.join(vcodec_args)} ({out_w}x{out_h}@{fps}fps)", flush=True)
+
     default_source = Path(edl["source"])
     presets = edl.get("presets", {})
-    audio_filter = edl.get(
-        "audio_filter",
-        "highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,loudnorm=I=-16:TP=-1.5:LRA=11",
-    )
+    # Strip per-chunk loudnorm if present in legacy EDLs (global 2-pass loudnorm replaces it cleanly)
+    raw_af = edl.get("audio_filter", "highpass=f=80,acompressor=threshold=-20dB:ratio=2.5:attack=5:release=80")
+    if not args.skip_global_master and "loudnorm" in raw_af:
+        raw_af = ",".join(part for part in raw_af.split(",") if not part.strip().startswith("loudnorm"))
 
     tmp_dir = out_path.parent / f"_chunks_{out_path.stem}"
     tmp_dir.mkdir(parents=True, exist_ok=True)
-
     chunk_paths: list[Path] = [tmp_dir / f"chunk_{i:04d}.mp4" for i in range(len(edl["clips"]))]
 
     def _process(item: tuple[int, dict]) -> None:
         i, clip = item
         chunk = chunk_paths[i]
         if args.resume and chunk.exists() and chunk.stat().st_size > 50_000:
-            # Quick ffprobe sanity check to ensure chunk wasn't truncated
             chk = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(chunk)],
+                [
+                    "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                    "-of", "default=noprint_wrappers=1:nokey=1", str(chunk),
+                ],
                 capture_output=True, text=True,
             )
             if chk.returncode == 0 and chk.stdout.strip():
@@ -285,19 +379,21 @@ def main() -> None:
         ctype = clip.get("type", "source")
         if ctype == "source":
             render_source_clip(
-                clip, default_source, presets, chunk, out_w, out_h, fps, audio_filter, bitrate
+                clip, default_source, presets, chunk, out_w, out_h, fps, raw_af, vcodec_args
             )
         elif ctype == "insert":
-            render_insert_clip(clip, chunk, out_w, out_h, fps, bitrate)
+            render_insert_clip(clip, chunk, out_w, out_h, fps, vcodec_args)
         else:
             raise ValueError(f"Unknown clip type: {ctype}")
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=args.workers) as pool:
         list(pool.map(_process, enumerate(edl["clips"])))
+
+    write_youtube_chapters(edl, chunk_paths, out_path.with_name(f"{out_path.stem}_chapters.txt"))
 
     concat_list = tmp_dir / "concat.txt"
     concat_list.write_text(
-        "\n".join(f"file '{p.resolve()}'" for p in chunk_paths) + "\n",
+        "\n".join(f"file '{p.resolve().as_posix()}'" for p in chunk_paths) + "\n",
         encoding="utf-8",
     )
 
@@ -310,7 +406,41 @@ def main() -> None:
         f"concatenating {len(chunk_paths)} chunks",
     )
 
-    # Optional subtitles: burn ASS if libass is available, otherwise mux soft SRT mov_text track
+    # Global audio mastering pass (true 2-pass EBU R128 + optional AI voice enhance)
+    mastered_video = raw_concat
+    if not args.skip_global_master or args.enhance_voice != "none":
+        mastered_audio = tmp_dir / "master_audio.m4a"
+        if args.enhance_voice != "none":
+            process_voice(
+                raw_concat,
+                mastered_audio,
+                engine=args.enhance_voice,
+                target_lufs=args.lufs,
+            )
+        else:
+            two_pass_loudnorm(
+                raw_concat,
+                mastered_audio,
+                target_i=args.lufs,
+                target_tp=-1.5,
+                target_lra=11.0,
+                pre_filter="",
+                codec="aac",
+                bitrate="192k",
+            )
+        muxed = tmp_dir / "concat_mastered.mp4"
+        run(
+            [
+                "ffmpeg", "-y", "-i", str(raw_concat), "-i", str(mastered_audio),
+                "-map", "0:v:0", "-map", "1:a:0",
+                "-c:v", "copy", "-c:a", "copy", "-movflags", "+faststart",
+                str(muxed),
+            ],
+            "muxing globally mastered audio track",
+        )
+        mastered_video = muxed
+
+    # Optional subtitles: burn ASS (Windows-safe path escaping) or mux soft SRT
     subs_ass = edl.get("subtitles_ass")
     subs_srt = edl.get("subtitles_srt")
     has_libass = " ass " in subprocess.run(
@@ -318,11 +448,12 @@ def main() -> None:
     ).stdout
 
     if subs_ass and Path(subs_ass).exists() and has_libass:
+        esc_ass = escape_ffmpeg_filter_path(Path(subs_ass))
         run(
             [
-                "ffmpeg", "-y", "-i", str(raw_concat),
-                "-vf", f"ass={Path(subs_ass).resolve()}",
-                *detect_video_encoder(bitrate), "-pix_fmt", "yuv420p",
+                "ffmpeg", "-y", "-i", str(mastered_video),
+                "-vf", f"ass='{esc_ass}'",
+                *vcodec_args, "-pix_fmt", "yuv420p",
                 "-c:a", "copy", "-movflags", "+faststart", str(out_path),
             ],
             f"burning ASS subtitles -> {out_path.name}",
@@ -330,7 +461,7 @@ def main() -> None:
     elif subs_srt and Path(subs_srt).exists():
         run(
             [
-                "ffmpeg", "-y", "-i", str(raw_concat), "-i", str(Path(subs_srt).resolve()),
+                "ffmpeg", "-y", "-i", str(mastered_video), "-i", str(Path(subs_srt).resolve()),
                 "-c:v", "copy", "-c:a", "copy", "-c:s", "mov_text",
                 "-metadata:s:s:0", "language=rus",
                 "-movflags", "+faststart", str(out_path),
@@ -338,7 +469,12 @@ def main() -> None:
             f"muxing soft Russian SRT subtitles -> {out_path.name}",
         )
     else:
-        raw_concat.replace(out_path)
+        mastered_video.replace(out_path)
+
+    if args.export_otio:
+        from export_otio import export_edl_to_otio
+
+        export_edl_to_otio(args.edl, args.export_otio)
 
     print(f"\n[DONE] Final video written to: {out_path}")
 

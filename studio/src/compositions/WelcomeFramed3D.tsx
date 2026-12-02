@@ -9,13 +9,14 @@ import {
   useVideoConfig,
 } from "remotion";
 import { Video, Audio } from "@remotion/media";
+import {
+  KineticCaptions,
+  type RemotionCaption,
+  type WordCue,
+} from "../components/KineticCaptions";
 import { COLORS, FONTS } from "../theme";
 
-export interface WordCue {
-  word: string;
-  start: number;
-  end: number;
-}
+export type { WordCue };
 
 export interface WelcomeFramedProps {
   videoFile?: string;
@@ -25,6 +26,7 @@ export interface WelcomeFramedProps {
   topRightTag?: string;
   ctaText?: string;
   ctaSub?: string;
+  captions?: RemotionCaption[];
   words?: WordCue[];
 }
 
@@ -54,33 +56,12 @@ const DEFAULT_WORDS: WordCue[] = [
   { word: "просмотра!", start: 13.29, end: 13.85 },
 ];
 
-// Group words into 3-word kinetic caption phrases
-function getActivePhrase(words: WordCue[], t: number): { items: WordCue[]; activeIdx: number } | null {
-  const chunkSize = 3;
-  for (let i = 0; i < words.length; i += chunkSize) {
-    const chunk = words.slice(i, i + chunkSize);
-    const s = chunk[0].start;
-    const e = chunk[chunk.length - 1].end + 0.18;
-    if (t >= s && t <= e) {
-      let activeIdx = chunk.length - 1;
-      for (let j = 0; j < chunk.length; j++) {
-        if (t <= chunk[j].end + 0.04) {
-          activeIdx = j;
-          break;
-        }
-      }
-      return { items: chunk, activeIdx };
-    }
-  }
-  return null;
-}
-
 /**
- * Pro Studio v2 Welcome Scene:
+ * Pro Studio v3 Welcome Scene:
  * - Blender 5.3 PBR 3D ambient backdrop (blurred + obsidian graded)
  * - Centered color-graded face frame (zero right black bar) with subtle zoom-in
- * - Real-time kinetic word-highlighted Russian captions
- * - Timed IT Хозяева badge + Telegram/site CTA pill + auto-ducked dark-tech synth bed
+ * - Real-time kinetic word-highlighted Russian captions (Caption[] or WordCue[])
+ * - Timed IT Хозяева badge + Telegram/site CTA pill + auto-ducked dark-tech synth bed + local offline SFX
  */
 export const WelcomeFramed3D: React.FC<WelcomeFramedProps> = ({
   videoFile = "welcome_clean_v2.mp4",
@@ -90,11 +71,11 @@ export const WelcomeFramed3D: React.FC<WelcomeFramedProps> = ({
   topRightTag = "TG: T.ME/STRDUB · ЕЖЕНЕДЕЛЬНЫЕ ВСТРЕЧИ",
   ctaText = "t.me/strdub · ithozyaeva.ru",
   ctaSub = "ССЫЛКИ В ОПИСАНИИ ↓",
+  captions,
   words = DEFAULT_WORDS,
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
-  const t = frame / fps;
 
   const frameIn = spring({ frame, fps, config: { damping: 18, stiffness: 120 } });
   const fadeOut = interpolate(
@@ -121,7 +102,6 @@ export const WelcomeFramed3D: React.FC<WelcomeFramedProps> = ({
   const cta = Math.max(0, Math.min(1, ctaIn - ctaOut));
 
   const cardScale = interpolate(frameIn, [0, 1], [0.94, 1]);
-  const phrase = getActivePhrase(words, t);
 
   // Subtle auto-ducked ambient synth volume: gentle -22dB under voice, slight swell into intro
   const musicVol = interpolate(
@@ -357,49 +337,20 @@ export const WelcomeFramed3D: React.FC<WelcomeFramedProps> = ({
           )}
 
           {/* Real-time Kinetic Word-Highlighted Russian Subtitles */}
-          {phrase && (
-            <div
-              style={{
-                position: "absolute",
-                left: 36,
-                right: 36,
-                bottom: 34,
-                display: "flex",
-                justifyContent: "center",
-                gap: 14,
-                flexWrap: "wrap",
-              }}
-            >
-              {phrase.items.map((w, idx) => {
-                const isActive = idx === phrase.activeIdx;
-                return (
-                  <span
-                    key={`${w.word}_${idx}`}
-                    style={{
-                      fontSize: 44,
-                      fontWeight: 800,
-                      letterSpacing: "-0.02em",
-                      color: isActive ? COLORS.white : "rgba(247,247,245,0.82)",
-                      backgroundColor: isActive ? COLORS.accent : "rgba(11,12,16,0.72)",
-                      padding: "6px 16px",
-                      borderRadius: 10,
-                      transform: isActive ? "scale(1.06)" : "scale(1)",
-                      boxShadow: isActive
-                        ? "0 8px 24px rgba(230,64,2,0.45)"
-                        : "0 6px 16px rgba(0,0,0,0.45)",
-                    }}
-                  >
-                    {w.word}
-                  </span>
-                );
-              })}
-            </div>
-          )}
+          <KineticCaptions
+            captions={captions}
+            words={words}
+            maxWordsPerPage={3}
+            maxCharsPerPage={28}
+            fontSize={44}
+            bottom={34}
+            horizontalPadding={36}
+          />
         </div>
       </AbsoluteFill>
 
       <Sequence from={Math.round(8.3 * fps)}>
-        <Audio src="https://remotion.media/ding.wav" volume={0.22} />
+        <Audio src={staticFile("sfx/ding.wav")} volume={0.24} />
       </Sequence>
     </AbsoluteFill>
   );

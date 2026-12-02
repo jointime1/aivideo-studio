@@ -60,7 +60,7 @@ export const ChapterBumper3D: React.FC<ChapterBumperProps> = ({
         overflow: "hidden",
       }}
     >
-      {withSfx && <Audio src="https://remotion.media/whip.wav" volume={0.30} />}
+      {withSfx && <Audio src={staticFile("sfx/whip.wav")} volume={0.30} />}
 
       {/* Blender 5.3 PBR Architectural Corridor */}
       <AbsoluteFill>

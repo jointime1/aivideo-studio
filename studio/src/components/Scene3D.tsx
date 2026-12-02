@@ -1,21 +1,61 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ThreeCanvas } from "@remotion/three";
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import {
+  continueRender,
+  delayRender,
+  interpolate,
+  spring,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
+import type { Group } from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 interface Scene3DProps {
-  variant?: "monolith" | "orbit" | "matrix";
+  variant?: "monolith" | "orbit" | "matrix" | "glb";
   accent?: string;
   offsetX?: number;
+  glbFile?: string;
 }
 
+const LoadedGlbModel: React.FC<{ glbFile: string }> = ({ glbFile }) => {
+  const [sceneObj, setSceneObj] = useState<Group | null>(null);
+  const [handle] = useState(() => delayRender(`Loading GLB ${glbFile}`));
+
+  useEffect(() => {
+    const loader = new GLTFLoader();
+    loader.load(
+      staticFile(glbFile),
+      (gltf) => {
+        setSceneObj(gltf.scene);
+        continueRender(handle);
+      },
+      undefined,
+      () => {
+        // Fallback silently so render never hangs if GLB wasn't generated yet
+        setSceneObj(null);
+        continueRender(handle);
+      }
+    );
+  }, [glbFile, handle]);
+
+  if (!sceneObj) {
+    return null;
+  }
+  return <primitive object={sceneObj} scale={[0.92, 0.92, 0.92]} />;
+};
+
 /**
- * Deterministic, frame-accurate Three.js 3D architectural backdrop.
+ * Deterministic, frame-accurate Three.js 3D architectural backdrop (v3).
+ * Supports real Blender-exported PBR .glb models (variant="glb") alongside procedural scenes.
  * Strictly driven by useCurrentFrame() — zero useFrame() loops.
  */
 export const Scene3D: React.FC<Scene3DProps> = ({
-  variant = "monolith",
+  variant = "glb",
   accent = "#E64002",
   offsetX = 1.9,
+  glbFile = "hero_monolith.glb",
 }) => {
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
@@ -58,16 +98,18 @@ export const Scene3D: React.FC<Scene3DProps> = ({
       camera={{ position: [0, 0.5, 6.2], fov: 38 }}
       style={{ position: "absolute", inset: 0 }}
     >
-      <ambientLight intensity={0.65} />
-      <directionalLight position={[6, 8, 6]} intensity={2.4} color="#ffffff" />
-      <directionalLight position={[-5, 4, 5]} intensity={1.1} color="#CBD5E1" />
-      <pointLight position={[-4, -2, 4]} intensity={3.2} color={accent} distance={16} />
-      <pointLight position={[4, 3, -3]} intensity={1.8} color="#93C5FD" distance={16} />
+      <hemisphereLight args={["#E2E8F0", "#0B0C10", 0.9]} />
+      <ambientLight intensity={0.45} />
+      <directionalLight position={[6, 8, 6]} intensity={2.6} color="#ffffff" />
+      <directionalLight position={[-5, 4, 5]} intensity={1.2} color="#CBD5E1" />
+      <pointLight position={[-4, -2, 4]} intensity={3.8} color={accent} distance={18} />
+      <pointLight position={[4, 3, -3]} intensity={2.0} color="#93C5FD" distance={18} />
 
       <group position={[offsetX, 0, 0]} scale={[scaleIn, scaleIn, scaleIn]} rotation={[rotX, rotY, 0]}>
+        {variant === "glb" && <LoadedGlbModel glbFile={glbFile} />}
+
         {variant === "monolith" && (
           <>
-            {/* 3 stacked architectural tiers: Frontier -> Workhorse -> Worker */}
             <mesh position={[0, 0.78, 0]} rotation={[0, t * 0.35, 0]}>
               <boxGeometry args={[1.25, 0.24, 1.25]} />
               <meshStandardMaterial
@@ -86,14 +128,10 @@ export const Scene3D: React.FC<Scene3DProps> = ({
               <boxGeometry args={[2.45, 0.28, 2.45]} />
               <meshStandardMaterial color="#232836" metalness={0.42} roughness={0.32} />
             </mesh>
-
-            {/* Wireframe precision cage */}
             <mesh rotation={[0.35, t * 0.25, 0.15]}>
               <octahedronGeometry args={[2.15, 0]} />
               <meshBasicMaterial color="#ffffff" wireframe transparent opacity={0.14} />
             </mesh>
-
-            {/* Orbital metallic ring */}
             <mesh rotation={[Math.PI / 2.6, 0.3, t * 0.4]}>
               <torusGeometry args={[2.55, 0.025, 16, 96]} />
               <meshStandardMaterial color="#D4D7E0" metalness={0.95} roughness={0.15} />
@@ -151,26 +189,26 @@ export const Scene3D: React.FC<Scene3DProps> = ({
           </>
         )}
 
-        {/* Orbiting satellite token cubes */}
-        {nodes.map((n, idx) => {
-          const bob = Math.sin(t * 1.8 + n.phase) * 0.14;
-          return (
-            <mesh
-              key={idx}
-              position={[n.x, n.y + bob, n.z]}
-              rotation={[t * 0.8 + n.phase, t * 0.6, 0]}
-            >
-              <boxGeometry args={[n.size, n.size, n.size]} />
-              <meshStandardMaterial
-                color={n.isAccent ? accent : "#E2E5EE"}
-                emissive={n.isAccent ? accent : "#ffffff"}
-                emissiveIntensity={n.isAccent ? 1.2 : 0.2}
-                metalness={0.5}
-                roughness={0.2}
-              />
-            </mesh>
-          );
-        })}
+        {variant !== "glb" &&
+          nodes.map((n, idx) => {
+            const bob = Math.sin(t * 1.8 + n.phase) * 0.14;
+            return (
+              <mesh
+                key={idx}
+                position={[n.x, n.y + bob, n.z]}
+                rotation={[t * 0.8 + n.phase, t * 0.6, 0]}
+              >
+                <boxGeometry args={[n.size, n.size, n.size]} />
+                <meshStandardMaterial
+                  color={n.isAccent ? accent : "#E2E5EE"}
+                  emissive={n.isAccent ? accent : "#ffffff"}
+                  emissiveIntensity={n.isAccent ? 1.2 : 0.2}
+                  metalness={0.5}
+                  roughness={0.2}
+                />
+              </mesh>
+            );
+          })}
       </group>
     </ThreeCanvas>
   );
