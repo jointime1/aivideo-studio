@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Img,
   Sequence,
   interpolate,
   spring,
@@ -38,7 +39,11 @@ export interface ShortVertical916Props {
   musicFile?: string;
   captions?: RemotionCaption[];
   words?: WordCue[];
+  /** Vertical offset from bottom for captions (default 475 — cleanly above Reels/Shorts UI) */
+  captionsBottom?: number;
   withSfx?: boolean;
+  /** Optional frame-accurate real CC0 SFX cues (e.g. for blitz questions / punchlines) */
+  sfxCues?: Array<{ atSec: number; name: string; volume?: number }>;
 }
 
 const DEFAULT_SHORT_WORDS: WordCue[] = [
@@ -56,11 +61,12 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
   layout = "slide",
   hookKicker = "// IT ХОЗЯЕВА · РАЗБОР",
   hookTitle = "Сколько реально стоит AI-агент?",
-  brandTag = "IT ХОЗЯЕВА · T.ME/STRDUB",
   bgVideo = "blender_hero_3d.mp4",
   captions,
   words = DEFAULT_SHORT_WORDS,
+  captionsBottom = 475,
   withSfx = true,
+  sfxCues = [],
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
@@ -92,9 +98,15 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
     >
       {withSfx && (
         <Sequence from={2}>
-          <Audio src={staticFile("sfx/pop.wav")} volume={0.28} />
+          <Audio src={staticFile("sfx/pop.wav")} volume={0.24} />
         </Sequence>
       )}
+      {withSfx &&
+        sfxCues.map((cue, idx) => (
+          <Sequence key={idx} from={Math.max(0, Math.round(cue.atSec * fps))}>
+            <Audio src={staticFile(`sfx/${cue.name}.wav`)} volume={cue.volume ?? 0.22} />
+          </Sequence>
+        ))}
 
       {/* Ambient Blender PBR dark backdrop */}
       <AbsoluteFill style={{ transform: "scale(1.16)", filter: "blur(16px) brightness(0.36)" }}>
@@ -198,7 +210,7 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
         </AbsoluteFill>
       )}
 
-      {/* Top HUD & retention progress bar */}
+      {/* Top retention progress bar */}
       <div
         style={{
           position: "absolute",
@@ -212,50 +224,12 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
         <div style={{ width: `${progressPct}%`, height: "100%", backgroundColor: COLORS.accent }} />
       </div>
 
-      <div
-        style={{
-          position: "absolute",
-          top: 52,
-          left: 40,
-          right: 40,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          fontFamily: FONTS.mono,
-          fontSize: 20,
-          letterSpacing: "0.08em",
-        }}
-      >
-        <div
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 10,
-            backgroundColor: "rgba(11,12,16,0.78)",
-            border: "1px solid rgba(255,255,255,0.16)",
-            borderRadius: 10,
-            padding: "8px 16px",
-          }}
-        >
-          <span
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: 99,
-              backgroundColor: COLORS.accent,
-              boxShadow: `0 0 12px ${COLORS.accent}`,
-            }}
-          />
-          <span style={{ fontWeight: 700 }}>{brandTag}</span>
-        </div>
-      </div>
-
       {/* 3-second Viral Hook Banner */}
       {hookTitle && hookP > 0.01 && (
         <div
           style={{
             position: "absolute",
-            top: 132,
+            top: 72,
             left: 38,
             right: 38,
             opacity: hookP,
@@ -284,25 +258,21 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
         </div>
       )}
 
-      {/* Safe-zone Kinetic Russian Captions (above Shorts/Reels UI buttons) */}
+      {/* Safe-zone Kinetic Russian Captions (raised cleanly above Shorts/Reels/TikTok UI) */}
       <KineticCaptions
         captions={captions}
         words={words}
         maxWordsPerPage={3}
         maxCharsPerPage={22}
         fontSize={58}
-        bottom={330}
+        bottom={captionsBottom}
         horizontalPadding={44}
       />
     </AbsoluteFill>
   );
 };
 
-const ShortOutroCard: React.FC<{ ctaTitle: string; ctaUrl: string; withSfx: boolean }> = ({
-  ctaTitle,
-  ctaUrl,
-  withSfx,
-}) => {
+const ShortOutroCard: React.FC<{ withSfx: boolean }> = ({ withSfx }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const pop = spring({ frame: frame - 3, fps, config: { damping: 14, stiffness: 150 } });
@@ -317,45 +287,48 @@ const ShortOutroCard: React.FC<{ ctaTitle: string; ctaUrl: string; withSfx: bool
         alignItems: "center",
         padding: 64,
         background:
-          "radial-gradient(circle at 50% 42%, rgba(230,64,2,0.32) 0%, rgba(11,12,16,1) 66%)",
+          "radial-gradient(circle at 50% 45%, rgba(230,64,2,0.28) 0%, rgba(11,12,16,1) 68%)",
       }}
     >
-      {withSfx && <Audio src={staticFile("sfx/ding.wav")} volume={0.28} />}
+      {withSfx && <Audio src={staticFile("sfx/ding.wav")} volume={0.26} />}
       <div
         style={{
-          textAlign: "center",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 44,
           transform: `scale(${interpolate(pop, [0, 1], [0.9, 1])})`,
           opacity: pop,
         }}
       >
         <div
           style={{
-            fontFamily: FONTS.mono,
-            fontSize: 24,
-            color: COLORS.accent,
-            letterSpacing: "0.1em",
-            marginBottom: 20,
+            backgroundColor: "#FFFFFF",
+            padding: 28,
+            borderRadius: 34,
+            boxShadow: "0 28px 80px rgba(0,0,0,0.72), 0 0 0 2px rgba(255,255,255,0.12)",
           }}
         >
-          // IT ХОЗЯЕВА
-        </div>
-        <div style={{ fontSize: 64, fontWeight: 800, lineHeight: 1.08, marginBottom: 34 }}>
-          {ctaTitle}
+          <Img
+            src={staticFile("qr_tg_strdub.png")}
+            style={{
+              width: 460,
+              height: 460,
+              display: "block",
+              imageRendering: "pixelated",
+            }}
+          />
         </div>
         <div
           style={{
-            display: "inline-block",
-            backgroundColor: COLORS.accent,
-            color: COLORS.white,
             fontFamily: FONTS.mono,
-            fontSize: 34,
-            fontWeight: 700,
-            padding: "20px 36px",
-            borderRadius: 14,
-            boxShadow: "0 18px 48px rgba(230,64,2,0.45)",
+            fontSize: 64,
+            fontWeight: 800,
+            letterSpacing: "0.02em",
+            color: COLORS.white,
           }}
         >
-          {ctaUrl}
+          tg strdub
         </div>
       </div>
     </AbsoluteFill>
@@ -372,12 +345,51 @@ export const ShortVertical916: React.FC<ShortVertical916Props> = (props) => {
   const transitionFrames = 12;
   const mainFrames = Math.max(30, durationInFrames - outroFrames + transitionFrames);
 
-  const musicFile = props.musicFile ?? "ambient_bed.wav";
+  const musicFile = props.musicFile ?? "music/dark_tech.wav";
   const withSfx = props.withSfx ?? true;
+  const captions = props.captions ?? [];
 
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.obsidian }}>
-      {musicFile && <Audio src={staticFile(musicFile)} volume={0.1} loop />}
+      {musicFile && (
+        <Audio
+          src={staticFile(musicFile)}
+          volume={(f) => {
+            const edgeEnv = interpolate(
+              f,
+              [0, Math.round(0.35 * fps), Math.max(1, durationInFrames - Math.round(0.7 * fps)), Math.max(2, durationInFrames - 1)],
+              [0, 1, 1, 0],
+              { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+            );
+            // Smooth sidechain auto-ducking: quiet under voice, lively swell on pauses & QR outro
+            let speech = 0;
+            if (f < mainFrames - transitionFrames && captions.length > 0) {
+              const tMs = (f / fps) * 1000;
+              const attackMs = 120;
+              const releaseMs = 280;
+              for (let i = 0; i < captions.length; i++) {
+                const c = captions[i];
+                if (tMs >= c.startMs - attackMs && tMs <= c.endMs + releaseMs) {
+                  if (tMs >= c.startMs && tMs <= c.endMs) {
+                    speech = 1;
+                    break;
+                  }
+                  const p = tMs < c.startMs ? 1 - (c.startMs - tMs) / attackMs : 1 - (tMs - c.endMs) / releaseMs;
+                  speech = Math.max(speech, p);
+                }
+              }
+            }
+            const baseVol = 0.16 - speech * (0.16 - 0.07);
+            return Math.max(0, baseVol * edgeEnv);
+          }}
+          loop
+        />
+      )}
+      {withSfx && mainFrames > transitionFrames && (
+        <Sequence from={Math.max(0, mainFrames - transitionFrames)}>
+          <Audio src={staticFile("sfx/whoosh.wav")} volume={0.22} />
+        </Sequence>
+      )}
       <TransitionSeries>
         <TransitionSeries.Sequence durationInFrames={mainFrames}>
           <ShortMainBody {...props} withSfx={withSfx} />
@@ -387,11 +399,7 @@ export const ShortVertical916: React.FC<ShortVertical916Props> = (props) => {
           timing={linearTiming({ durationInFrames: transitionFrames })}
         />
         <TransitionSeries.Sequence durationInFrames={outroFrames}>
-          <ShortOutroCard
-            ctaTitle={props.ctaTitle ?? "Полный разбор уже на канале"}
-            ctaUrl={props.ctaUrl ?? "t.me/strdub · ithozyaeva.ru"}
-            withSfx={withSfx}
-          />
+          <ShortOutroCard withSfx={withSfx} />
         </TransitionSeries.Sequence>
       </TransitionSeries>
     </AbsoluteFill>

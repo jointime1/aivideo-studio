@@ -1,6 +1,7 @@
 import React from "react";
 import {
   AbsoluteFill,
+  Img,
   interpolate,
   spring,
   staticFile,
@@ -190,11 +191,7 @@ export const CartoonOutro: React.FC<{
   ctaTitle?: string;
   ctaUrl?: string;
   visualStyle?: VisualStyleId;
-}> = ({
-  ctaTitle = "Полный разбор уже на канале",
-  ctaUrl = "t.me/strdub · ithozyaeva.ru",
-  visualStyle = "swiss_dark",
-}) => {
+}> = ({ visualStyle = "swiss_dark" }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const pop = spring({ frame: frame - 2, fps, config: { damping: 12, stiffness: 160 } });
@@ -214,41 +211,43 @@ export const CartoonOutro: React.FC<{
       <Sfx name="ding" at={0} volume={0.26} />
       <div
         style={{
-          textAlign: "center",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          gap: 44,
           transform: `scale(${interpolate(pop, [0, 1], [0.85, 1])})`,
           opacity: pop,
         }}
       >
         <div
           style={{
-            fontFamily: FONTS.mono,
-            fontSize: 28,
-            fontWeight: 800,
-            color: preset.accent,
-            letterSpacing: "0.1em",
-            marginBottom: 18,
+            backgroundColor: "#FFFFFF",
+            border: "5px solid #0B0C10",
+            boxShadow: `0 14px 0 #0B0C10, 0 28px 70px ${preset.accent}55`,
+            borderRadius: 32,
+            padding: 28,
           }}
         >
-          // IT ХОЗЯЕВА
-        </div>
-        <div style={{ fontSize: 66, fontWeight: 900, lineHeight: 1.08, marginBottom: 38 }}>
-          {ctaTitle}
+          <Img
+            src={staticFile("qr_tg_strdub.png")}
+            style={{
+              width: 460,
+              height: 460,
+              display: "block",
+              imageRendering: "pixelated",
+            }}
+          />
         </div>
         <div
           style={{
-            display: "inline-block",
-            backgroundColor: preset.accent,
-            border: "5px solid #0B0C10",
-            boxShadow: `0 12px 0 #0B0C10, 0 24px 60px ${preset.accent}66`,
-            borderRadius: 20,
-            padding: "22px 42px",
             fontFamily: FONTS.mono,
-            fontSize: 34,
-            fontWeight: 800,
-            color: "#FFF",
+            fontSize: 64,
+            fontWeight: 900,
+            letterSpacing: "0.02em",
+            color: preset.inkColor,
           }}
         >
-          {ctaUrl}
+          tg strdub
         </div>
       </div>
     </AbsoluteFill>
@@ -337,44 +336,12 @@ export const CartoonReelShell: React.FC<{
               <div style={{ width: `${progressPct}%`, height: "100%", backgroundColor: preset.accent }} />
             </div>
 
-            {/* Minimal Brand HUD */}
-            <div
-              style={{
-                position: "absolute",
-                top: 46,
-                left: 38,
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 10,
-                backgroundColor: preset.hudBg,
-                border: `2.5px solid ${preset.hudBorder}`,
-                borderRadius: 12,
-                padding: "8px 18px",
-                fontFamily: FONTS.mono,
-                fontSize: 20,
-                fontWeight: 800,
-                color: preset.hudText,
-                boxShadow: preset.isLight ? "0 5px 0 #14161D" : "none",
-              }}
-            >
-              <span
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: 99,
-                  backgroundColor: preset.accent,
-                  boxShadow: `0 0 12px ${preset.accent}`,
-                }}
-              />
-              <span>IT ХОЗЯЕВА · T.ME/STRDUB</span>
-            </div>
-
             {/* 3.6s Punchy Hook Banner */}
             {hookP > 0.01 && (
               <div
                 style={{
                   position: "absolute",
-                  top: 118,
+                  top: 72,
                   left: 38,
                   right: 38,
                   opacity: hookP,
