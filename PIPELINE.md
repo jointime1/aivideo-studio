@@ -12,8 +12,9 @@
 
 ## Что нового в v3-пайплайне
 
-1. **Нейронный Silero VAD + авто-CUDA + WhisperX** (`scripts/transcribe.py`):
+1. **Нейронный Silero VAD + авто-CUDA + WhisperX + опциональный Sber GigaAM** (`scripts/transcribe.py`):
    - На Windows/Linux автоматически находит NVIDIA CUDA (`float16` + `BatchedInferencePipeline`), на Apple Silicon — `mlx-whisper`.
+   - Для максимальной точности на сложной русской речи доступен опциональный бэкенд **Sber GigaAM** (`--backend gigaam --model v2_rnnt`; установка: `pip install git+https://github.com/salute-developers/GigaAM.git`).
    - Детектор тишины по умолчанию использует нейронный **Silero VAD** (не путает щелчки клавиатуры и шум с речью).
    - Флаги `--align` и `--diarize` включают forced alignment и разметку спикеров (`WhisperX` + `pyannote`).
    - Сразу сохраняет `work/captions.remotion.json` в формате `@remotion/captions`.
@@ -73,9 +74,17 @@ $PY = "pipeline-py\.venv\Scripts\python.exe"
   --style paper_editorial --music playful_groove --render
 ```
 
-## Звуковая библиотека v4 (кастомные SFX и музыка)
+## Звуковая библиотека v4 (кастомные и реальные SFX + музыка)
 
-- Все **18 фоли/UI-эффектов** лежат в `studio/public/sfx/` (`ding`, `pop`, `pop_high`, `bubble_msg`, `whoosh`, `whoosh_fast`, `whoosh_deep`, `whip`, `stamp_thud`, `slash_strike`, `cash_register`, `coin_drop`, `alarm_buzz`, `boom_impact`, `riser_tension`, `clock_tick`, `glitch_cut`, `type_click`).
-- Все **4 музыкальных настроения** лежат в `studio/public/music/` (`dark_tech`, `playful_groove`, `tension_pulse`, `lofi_chill`).
-- Чтобы подменить любой звук на свой (например, из ElevenLabs SFX / Epidemic Sound / Stable Audio), достаточно положить свой WAV с тем же именем — `SoundKit.tsx` подхватит его автоматически без правки кода.
-- Перегенерация всей библиотеки одной командой: `$PY scripts/gen_sound_library.py`.
+- **18 фоли/UI-эффектов Remotion** лежат в `studio/public/sfx/` (`ding`, `pop`, `pop_high`, `bubble_msg`, `whoosh`, `whoosh_fast`, `whoosh_deep`, `whip`, `stamp_thud`, `slash_strike`, `cash_register`, `coin_drop`, `alarm_buzz`, `boom_impact`, `riser_tension`, `clock_tick`, `glitch_cut`, `type_click`).
+- **110 реальных студийных SFX** (Freesound + Kenney `.ogg`, CC0/CC-BY, с `manifest.json`, `TOP-PICKS.md` и скриптом `scripts/sound_pass.py`) лежат в `.agents/skills/sound-effects/` — их можно миксовать напрямую поверх видео через `sound_pass.py` или копировать в `studio/public/sfx/` с нужным именем.
+- **4 музыкальных настроения** лежат в `studio/public/music/` (`dark_tech`, `playful_groove`, `tension_pulse`, `lofi_chill`).
+- Чтобы подменить любой звук в Remotion на свой (например, из `.agents/skills/sound-effects/`, ElevenLabs SFX или Epidemic Sound), достаточно положить свой `.wav` с тем же именем в `studio/public/sfx/` — `SoundKit.tsx` подхватит его автоматически без правки кода.
+- Перегенерация базовой синтезированной библиотеки одной командой: `$PY scripts/gen_sound_library.py`.
+
+## Библиотека AI-скиллов (`.agents/skills/`, 21 скилл)
+
+- **Моушн и композитинг**: `openmotion-director`, `openmotion-recreate`, `explainer-engaging`, `explainer-high-energy`, `object-separation`, `remotion-*`, `threejs-*`, `blender-*`, `ffmpeg`.
+- **Звук**: `sound-effects` (110 реальных SFX + `sound_pass.py`).
+- **AI фото/видео и бренд**: `ai-visual-production` (5-агентная система: референсы → фото/ракурсы → видео-движение → QA-выпуск → контрольные примеры), `html-brandbook`.
+- **Тексты и предрелизный QA**: `humanizer-ru` (де-AI редактура на русском + стилометрия), `vyveri` (проверка фактов и артефактов перед публикацией).

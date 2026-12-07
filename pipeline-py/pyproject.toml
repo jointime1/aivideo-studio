@@ -28,3 +28,6 @@ vision = [
 otio = [
     "OpenTimelineIO>=0.17.0",
 ]
+gigaam = [
+    "gigaam @ git+https://github.com/salute-developers/GigaAM.git",
+]

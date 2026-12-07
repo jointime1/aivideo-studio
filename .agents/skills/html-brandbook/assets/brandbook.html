@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Брендбук · {{BRAND_NAME}}</title>
+<style>
+  :root {
+    --paper: #f9f8f6;
+    --ink: #171922;
+    --accent: #d3eee4;
+    --on-accent: #172620;
+    --heading: system-ui, sans-serif;
+    --body: system-ui, sans-serif;
+    --gutter: clamp(1.25rem, 5vw, 4rem);
+    --section-space: clamp(3rem, 8vw, 7rem);
+  }
+  *, *::before, *::after { box-sizing: border-box }
+  html { scroll-padding-top: 1rem }
+  body { margin: 0; color: var(--ink); background: var(--paper); font: 1rem/1.6 var(--body); overflow-wrap: anywhere }
+  a { color: inherit; text-underline-offset: .2em }
+  :focus-visible { outline: 2px solid currentColor; outline-offset: 4px }
+  :is(p, ul, ol) { margin: 0 0 1rem }
+  :is(h1, h2, h3) { margin: 0 0 .7em; line-height: 1.08; font-family: var(--heading) }
+  h1 { font-size: clamp(2.6rem, 8vw, 7.5rem); letter-spacing: -.05em }
+  h2 { font-size: clamp(2rem, 5vw, 4.5rem); letter-spacing: -.04em }
+  h3 { font-size: clamp(1.15rem, 2.2vw, 1.65rem) }
+  header, section, footer { padding: var(--section-space) var(--gutter) }
+  .wrap { max-width: 76rem; margin-inline: auto }
+  .cover { min-height: min(45rem, 80vh); display: grid; align-items: end }
+  .cover > .wrap { width: 100% }
+  .kicker { font-size: .82rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase }
+  .lede { max-width: 55ch; font-size: clamp(1.06rem, 2vw, 1.4rem); margin-bottom: 2.3rem }
+  .dark { color: var(--paper); background: var(--ink) }
+  .accent { color: var(--on-accent); background: var(--accent) }
+  .toc { padding: 1.6rem var(--gutter); border-block: 1px solid currentColor }
+  .toc ol { padding: 0; margin-bottom: 0; list-style: none }
+  .grid, .toc ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .85rem 1.25rem }
+  .card { padding: clamp(1rem, 3vw, 1.75rem); border: 1px solid currentColor }
+  .card > :last-child { margin-bottom: 0 }
+  .demo { padding: 1rem; display: grid; place-items: center; min-height: 8rem; border: 1px solid currentColor }
+  .portrait { aspect-ratio: 9 / 16; max-width: 18rem }
+  .post { aspect-ratio: 4 / 5; max-width: 22rem }
+  .slide { aspect-ratio: 16 / 9 }
+  .caption, figcaption { margin-top: .5rem; font-size: .9rem }
+  figure { margin: 0 0 1rem; min-width: 0 }
+  :is(img, svg, video) { display: block; max-width: 100%; height: auto }
+  .table-scroll { overflow-x: auto }
+  table { width: 100%; border-collapse: collapse }
+  th, td { padding: .65rem .85rem; text-align: left; vertical-align: top; border-bottom: 1px solid currentColor }
+  footer { border-top: 1px solid currentColor }
+  .skip { position: absolute; inset: .5rem auto auto .5rem; padding: .5rem; background: var(--paper); color: var(--ink); transform: translateY(-150%) }
+  .skip:focus { transform: none }
+  @media (max-width: 38rem) { .cover { min-height: 26rem } .grid { grid-template-columns: 1fr } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto; animation: none; transition: none } }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Перейти к разделам</a>
+<header class="cover dark">
+  <div class="wrap">
+    <p class="kicker">{{EDITION_AND_STATUS}}</p>
+    <h1>Брендбук {{BRAND_NAME}}</h1>
+    <p class="lede">{{COVER_LEDE}}</p>
+    {{COVER_VISUAL}}
+  </div>
+</header>
+<nav class="toc" aria-label="Содержание">
+  <ol class="wrap">
+    <li><a href="#logo">01 Логотип</a></li>
+    <li><a href="#color">02 Цвет</a></li>
+    <li><a href="#typography">03 Типографика</a></li>
+    <li><a href="#graphics">04 Графические элементы</a></li>
+    <li><a href="#social">05 Шаблоны для соцсетей</a></li>
+    <li><a href="#slides">06 Шаблоны презентаций</a></li>
+    <li><a href="#voice">07 Тон голоса</a></li>
+    <li><a href="#files">08 Файлы</a></li>
+    <li><a href="#handoff">09 Памятка подрядчику</a></li>
+  </ol>
+</nav>
+<main id="content" tabindex="-1">
+  <section id="logo" aria-labelledby="logo-title">
+    <div class="wrap">
+      <h2 id="logo-title">01 Логотип</h2>
+      <p class="lede">{{LOGO_SUMMARY}}</p>
+      {{LOGO_VARIANTS_AND_RULES}}
+    </div>
+  </section>
+  <section class="dark" id="color" aria-labelledby="color-title">
+    <div class="wrap">
+      <h2 id="color-title">02 Цвет</h2>
+      <p class="lede">{{COLOR_SUMMARY}}</p>
+      {{PALETTE_RATIOS_AND_PAIRS}}
+    </div>
+  </section>
+  <section id="typography" aria-labelledby="typography-title">
+    <div class="wrap">
+      <h2 id="typography-title">03 Типографика</h2>
+      <p class="lede">{{TYPE_SUMMARY}}</p>
+      {{TYPE_SPECIMENS_AND_SCALE}}
+    </div>
+  </section>
+  <section class="accent" id="graphics" aria-labelledby="graphics-title">
+    <div class="wrap">
+      <h2 id="graphics-title">04 Графические элементы</h2>
+      <p class="lede">{{GRAPHICS_SUMMARY}}</p>
+      {{GRAPHICS_EXAMPLES_AND_RULES}}
+    </div>
+  </section>
+  <section class="dark" id="social" aria-labelledby="social-title">
+    <div class="wrap">
+      <h2 id="social-title">05 Шаблоны для соцсетей</h2>
+      <p class="lede">{{SOCIAL_SUMMARY}}</p>
+      {{SOCIAL_MOCKUPS_AND_SAFE_AREAS}}
+    </div>
+  </section>
+  <section id="slides" aria-labelledby="slides-title">
+    <div class="wrap">
+      <h2 id="slides-title">06 Шаблоны презентаций</h2>
+      <p class="lede">{{SLIDES_SUMMARY}}</p>
+      {{SLIDE_MOCKUPS_AND_GRID}}
+    </div>
+  </section>
+  <section class="dark" id="voice" aria-labelledby="voice-title">
+    <div class="wrap">
+      <h2 id="voice-title">07 Тон голоса</h2>
+      <p class="lede">{{VOICE_SUMMARY}}</p>
+      {{VOICE_EXAMPLES_AND_FACTS}}
+    </div>
+  </section>
+  <section id="files" aria-labelledby="files-title">
+    <div class="wrap">
+      <h2 id="files-title">08 Файлы</h2>
+      {{ASSET_CATALOG_AND_DOWNLOADS}}
+    </div>
+  </section>
+  <section class="accent" id="handoff" aria-labelledby="handoff-title">
+    <div class="wrap">
+      <h2 id="handoff-title">09 Памятка подрядчику</h2>
+      {{HANDOFF_CHECKLIST}}
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    {{SOURCE_NOTES_AND_APPROVAL_STATUS}}
+    <a href="#content">К началу разделов</a>
+  </div>
+</footer>
+</body>
+</html>

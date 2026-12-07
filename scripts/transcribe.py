@@ -5,7 +5,7 @@ optional WhisperX forced alignment + speaker diarization, and Remotion Caption J
 Backends:
 - mlx-whisper (Apple Silicon Metal GPU)
 - faster-whisper (auto-detects NVIDIA CUDA float16 on Windows/Linux, CPU int8 fallback)
-- Optional parakeet (NVIDIA Parakeet TDT) / gigaam (Sber GigaAM) if installed
+- gigaam (optional Sber GigaAM v2/v3 — top accuracy on pure Russian speech)
 """
 
 from __future__ import annotations
@@ -262,6 +262,53 @@ def transcribe_faster(
     }
 
 
+def transcribe_gigaam(wav_path: Path, model_name: str = "v3_e2e_rnnt") -> dict:
+    """Optional Sber GigaAM backend for native Russian ASR (install: pip install gigaam)."""
+    import gigaam
+
+    g_model = model_name if model_name.startswith(("v2_", "v3_", "ctc", "rnnt")) else "v3_e2e_rnnt"
+    print(f"[gigaam] Loading Sber GigaAM ({g_model}) ...")
+    t0 = time.time()
+    model = gigaam.load_model(g_model)
+    utterances = model.transcribe_longform(str(wav_path))
+    segments = []
+    full_text = []
+    for idx, utt in enumerate(utterances):
+        start_s, end_s = utt["boundaries"]
+        txt = utt.get("transcription", "").strip()
+        if not txt:
+            continue
+        # Distribute word timestamps proportionally across utterance if native word boundaries are absent
+        raw_words = txt.split()
+        span = max(0.05, float(end_s) - float(start_s))
+        total_chars = sum(len(w) for w in raw_words) or 1
+        cur = float(start_s)
+        words = []
+        for w in raw_words:
+            wdur = span * (len(w) / total_chars)
+            words.append({
+                "word": w,
+                "start": round(cur, 3),
+                "end": round(cur + wdur, 3),
+                "probability": 1.0,
+            })
+            cur += wdur
+        segments.append({
+            "id": idx,
+            "start": round(float(start_s), 3),
+            "end": round(float(end_s), 3),
+            "text": txt,
+            "words": words,
+        })
+        full_text.append(txt)
+    print(f"[gigaam] Done in {time.time() - t0:.1f}s ({len(segments)} segments).")
+    return {
+        "language": "ru",
+        "text": " ".join(full_text),
+        "segments": segments,
+    }
+
+
 def apply_whisperx_postprocess(
     result: dict,
     wav_path: Path,
@@ -358,7 +405,7 @@ def main() -> None:
         default="mlx-community/whisper-large-v3-turbo",
         help="MLX Whisper HF repo or faster-whisper model name",
     )
-    parser.add_argument("--backend", choices=["auto", "mlx", "faster"], default="auto")
+    parser.add_argument("--backend", choices=["auto", "mlx", "faster", "gigaam"], default="auto")
     parser.add_argument("--device", choices=["auto", "cuda", "cpu"], default="auto")
     parser.add_argument("--compute-type", choices=["auto", "float16", "int8_float16", "int8"], default="auto")
     parser.add_argument("--vad", choices=["auto", "silero", "ffmpeg"], default="auto")
@@ -380,7 +427,15 @@ def main() -> None:
 
     lang = args.language or None
     result = None
-    if args.backend in ("auto", "mlx"):
+    if args.backend == "gigaam":
+        try:
+            result = transcribe_gigaam(wav_path, args.model)
+        except ImportError:
+            raise SystemExit(
+                "[gigaam] Not installed. Install Sber GigaAM: "
+                "pip install git+https://github.com/salute-developers/GigaAM.git"
+            )
+    if result is None and args.backend in ("auto", "mlx"):
         try:
             result = transcribe_mlx(wav_path, args.model, lang)
         except Exception as e:
