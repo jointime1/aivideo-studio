@@ -267,13 +267,12 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
         </div>
       )}
 
-      {/* Safe-zone Kinetic Russian Captions (automatically jumps to the center seam during 2-speaker vertical splits) */}
+      {/* Safe-zone Kinetic Russian Captions (Gilroy/Montserrat ExtraBold Italic uppercase word-by-word; 58% single / 50% seam on splits) */}
       <KineticCaptions
         captions={captions}
         words={words}
-        maxWordsPerPage={3}
-        maxCharsPerPage={22}
-        fontSize={58}
+        variant="gilroy_word"
+        topPercent={isSplitFrame ? 50 : 58}
         bottom={activeCaptionsBottom}
         horizontalPadding={44}
       />

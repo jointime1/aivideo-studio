@@ -1,5 +1,6 @@
 import { loadFont as loadInter } from "@remotion/google-fonts/Inter";
 import { loadFont as loadMono } from "@remotion/google-fonts/JetBrainsMono";
+import { loadFont as loadMontserrat } from "@remotion/google-fonts/Montserrat";
 
 const inter = loadInter("normal", {
   weights: ["400", "500", "600", "700", "800"],
@@ -11,9 +12,15 @@ const mono = loadMono("normal", {
   subsets: ["cyrillic", "latin"],
 });
 
+const montserratItalic = loadMontserrat("italic", {
+  weights: ["800"],
+  subsets: ["cyrillic", "latin"],
+});
+
 export const FONTS = {
   sans: inter.fontFamily,
   mono: mono.fontFamily,
+  caption: `"Gilroy", ${montserratItalic.fontFamily}, sans-serif`,
 };
 
 // Palette sampled directly from the presentation slides + Swiss dark editorial contrast

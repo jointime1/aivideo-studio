@@ -22,7 +22,8 @@ export type CaptionVariant =
   | "pill"
   | "comic_pop"
   | "editorial_box"
-  | "karaoke_underline";
+  | "karaoke_underline"
+  | "gilroy_word";
 
 interface NormalizedWord {
   word: string;
@@ -46,6 +47,8 @@ export interface KineticCaptionsProps {
   pauseBreakSec?: number;
   fontSize?: number;
   bottom?: number;
+  /** Vertical position from top in percent (used by gilroy_word, default 58) */
+  topPercent?: number;
   horizontalPadding?: number;
 }
 
@@ -115,6 +118,103 @@ function buildPages(
   return pages;
 }
 
+interface ViralWordCue {
+  text: string;
+  startFrame: number;
+  endFrame: number;
+}
+
+/**
+ * Clean punctuation while preserving internal word hyphens (e.g. КОД-РЕВЬЮ, ВСЕ-ТАКИ),
+ * decimal points between digits (e.g. 5.2), and %/₽ symbols.
+ */
+function stripPunctuationKeepHyphen(raw: string): string {
+  // Replace dots not between digits
+  let s = raw.replace(/(?<!\d)\.(?!\d)/g, "");
+  // Remove standard punctuation and quotes/ellipses/em-dashes
+  s = s.replace(/[,!?:;«»"'()[\]…—–]/g, "");
+  // Remove leading/trailing standalone hyphens (keep internal hyphens!)
+  s = s.replace(/^-+|-+$/g, "");
+  return s.trim().toUpperCase();
+}
+
+/**
+ * Word-by-word cues following exact speech timing:
+ * - Strips punctuation (keeps internal hyphens)
+ * - Uppercase
+ * - Single-letter words and words shorter than 4 frames are glued to the next word
+ * - Closes tiny gaps (<= 0.45s) seamlessly so words never blink or leave blank frames
+ */
+function buildViralWordCues(items: NormalizedWord[], fps: number): ViralWordCue[] {
+  const cleaned = items
+    .map((w) => ({
+      text: stripPunctuationKeepHyphen(w.word),
+      startFrame: Math.max(0, Math.round(w.startSec * fps)),
+      endFrame: Math.max(1, Math.round(w.endSec * fps)),
+    }))
+    .filter((w) => w.text.length > 0);
+
+  if (cleaned.length === 0) return [];
+
+  const merged: ViralWordCue[] = [];
+  let pendingTexts: string[] = [];
+  let pendingStart = -1;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    const cur = cleaned[i];
+    const nextStart = i + 1 < cleaned.length ? cleaned[i + 1].startFrame : cur.endFrame;
+    // Effective frame duration before next word or own end
+    const effDur = Math.max(cur.endFrame - cur.startFrame, Math.min(nextStart - cur.startFrame, cur.endFrame - cur.startFrame));
+    const isShort = cur.text.length <= 1 || effDur < 4;
+
+    if (pendingStart === -1) {
+      pendingStart = cur.startFrame;
+    }
+    pendingTexts.push(cur.text);
+
+    // If short/1-letter AND there is a following word close enough (< 0.8s gap), glue to next word
+    const gapToNext = i + 1 < cleaned.length ? cleaned[i + 1].startFrame - cur.endFrame : 999;
+    if (isShort && i + 1 < cleaned.length && gapToNext < Math.round(0.8 * fps)) {
+      continue;
+    }
+
+    // If last token is 1-letter/short and we already have a previous cue, glue to previous cue
+    if (isShort && i === cleaned.length - 1 && merged.length > 0 && pendingTexts.length === 1) {
+      merged[merged.length - 1].text = `${merged[merged.length - 1].text} ${pendingTexts[0]}`;
+      merged[merged.length - 1].endFrame = Math.max(merged[merged.length - 1].endFrame, cur.endFrame);
+    } else {
+      merged.push({
+        text: pendingTexts.join(" "),
+        startFrame: pendingStart,
+        endFrame: Math.max(pendingStart + 4, cur.endFrame),
+      });
+    }
+    pendingTexts = [];
+    pendingStart = -1;
+  }
+
+  // Close short inter-word gaps (<= 0.45s) so adjacent words transition cleanly with zero blank frames
+  const maxBridgeFrames = Math.round(0.45 * fps);
+  for (let i = 0; i < merged.length; i++) {
+    if (i + 1 < merged.length) {
+      const nextS = merged[i + 1].startFrame;
+      if (nextS <= merged[i].startFrame) {
+        merged[i + 1].startFrame = merged[i].startFrame + 2;
+      }
+      const gap = merged[i + 1].startFrame - merged[i].endFrame;
+      if (gap <= maxBridgeFrames) {
+        merged[i].endFrame = merged[i + 1].startFrame;
+      } else {
+        merged[i].endFrame = merged[i].endFrame + 4;
+      }
+    } else {
+      merged[i].endFrame = merged[i].endFrame + 5;
+    }
+  }
+
+  return merged;
+}
+
 export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
   captions,
   words,
@@ -125,16 +225,85 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
   pauseBreakSec = 0.55,
   fontSize = 44,
   bottom = 34,
+  topPercent = 58,
   horizontalPadding = 36,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const t = frame / fps;
 
+  const normalized = useMemo(() => normalizeInputs(captions, words), [captions, words]);
+
+  const viralCues = useMemo(
+    () => (variant === "gilroy_word" ? buildViralWordCues(normalized, fps) : []),
+    [variant, normalized, fps]
+  );
+
   const pages = useMemo(() => {
-    const normalized = normalizeInputs(captions, words);
+    if (variant === "gilroy_word") return [];
     return buildPages(normalized, maxWordsPerPage, maxCharsPerPage, pauseBreakSec);
-  }, [captions, words, maxWordsPerPage, maxCharsPerPage, pauseBreakSec]);
+  }, [variant, normalized, maxWordsPerPage, maxCharsPerPage, pauseBreakSec]);
+
+  if (variant === "gilroy_word") {
+    const activeCue = viralCues.find((c) => frame >= c.startFrame && frame < c.endFrame);
+    if (!activeCue) {
+      return null;
+    }
+
+    // Frame 0: scale 115%, opacity 55% -> Frame 2+: scale 100%, opacity 100% (NO clip fade!)
+    const localFrame = Math.max(0, frame - activeCue.startFrame);
+    const scale = interpolate(localFrame, [0, 2], [1.15, 1.0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+    const opacity = interpolate(localFrame, [0, 2], [0.55, 1.0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    });
+
+    // Size 0.075 equivalent on 1080x1920 (~114px for <=12 chars), scaling down by 12 / len for >12 chars
+    const len = activeCue.text.length;
+    const basePx = 114;
+    const dynamicSize = len > 12 ? Math.round((basePx * 12) / len) : basePx;
+    const strokePx = Math.max(3, Math.round(dynamicSize * 0.055));
+
+    return (
+      <div
+        style={{
+          position: "absolute",
+          top: `${topPercent}%`,
+          left: 24,
+          right: 24,
+          display: "flex",
+          justifyContent: "center",
+          alignItems: "center",
+          transform: `translateY(-50%) scale(${scale})`,
+          opacity,
+          pointerEvents: "none",
+        }}
+      >
+        <span
+          style={{
+            fontFamily: FONTS.caption,
+            fontSize: dynamicSize,
+            fontWeight: 800,
+            fontStyle: "italic",
+            textTransform: "uppercase",
+            letterSpacing: "-0.015em",
+            lineHeight: 1.05,
+            whiteSpace: "nowrap",
+            color: "#FFFFFF",
+            WebkitTextStroke: `${strokePx}px rgba(10, 12, 18, 0.85)`,
+            paintOrder: "stroke fill",
+            textShadow: "0 8px 26px rgba(0, 0, 0, 0.72), 0 2px 8px rgba(0, 0, 0, 0.82)",
+            padding: "0 12px",
+          }}
+        >
+          {activeCue.text}
+        </span>
+      </div>
+    );
+  }
 
   const activePage = pages.find((p) => t >= p.startSec && t <= p.endSec);
   if (!activePage) {
