@@ -38,8 +38,8 @@ def extract_window_words(transcript_path: Path, start: float, end: float) -> lis
             if not txt:
                 continue
             rs = max(0.0, ws - start)
-            re_ = min(end - start, we - start)
-            if re_ > rs + 0.03:
+            re_ = min(end - start, max(we - start, rs + 0.05))
+            if re_ > rs + 0.01:
                 words.append({"word": txt, "start": round(rs, 3), "end": round(re_, 3)})
     return words
 
