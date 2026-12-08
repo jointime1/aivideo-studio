@@ -39,8 +39,12 @@ export interface ShortVertical916Props {
   musicFile?: string;
   captions?: RemotionCaption[];
   words?: WordCue[];
-  /** Vertical offset from bottom for captions (default 475 — cleanly above Reels/Shorts UI) */
+  /** Vertical offset from bottom for captions on single-speaker shots (default 475) */
   captionsBottom?: number;
+  /** Vertical offset from bottom for captions on 2-speaker vertical split shots (default 920 — right on the seam) */
+  splitCaptionsBottom?: number;
+  /** Time intervals [startSec, endSec] where the video is a 2-speaker vertical split-screen */
+  splitIntervals?: Array<[number, number]>;
   withSfx?: boolean;
   /** Optional frame-accurate real CC0 SFX cues (e.g. for blitz questions / punchlines) */
   sfxCues?: Array<{ atSec: number; name: string; volume?: number }>;
@@ -65,11 +69,16 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
   captions,
   words = DEFAULT_SHORT_WORDS,
   captionsBottom = 475,
+  splitCaptionsBottom = 920,
+  splitIntervals = [],
   withSfx = true,
   sfxCues = [],
 }) => {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
+  const tSec = frame / fps;
+  const isSplitFrame = splitIntervals.some(([a, b]) => tSec >= a - 0.04 && tSec <= b + 0.04);
+  const activeCaptionsBottom = isSplitFrame ? splitCaptionsBottom : captionsBottom;
 
   const hookIn = spring({ frame: frame - 2, fps, config: { damping: 15, stiffness: 170 } });
   const hookOut = spring({
@@ -258,14 +267,14 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
         </div>
       )}
 
-      {/* Safe-zone Kinetic Russian Captions (raised cleanly above Shorts/Reels/TikTok UI) */}
+      {/* Safe-zone Kinetic Russian Captions (automatically jumps to the center seam during 2-speaker vertical splits) */}
       <KineticCaptions
         captions={captions}
         words={words}
         maxWordsPerPage={3}
         maxCharsPerPage={22}
         fontSize={58}
-        bottom={captionsBottom}
+        bottom={activeCaptionsBottom}
         horizontalPadding={44}
       />
     </AbsoluteFill>
