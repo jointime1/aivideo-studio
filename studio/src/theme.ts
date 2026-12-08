@@ -12,7 +12,7 @@ const mono = loadMono("normal", {
   subsets: ["cyrillic", "latin"],
 });
 
-const montserratItalic = loadMontserrat("italic", {
+const montserratBold = loadMontserrat("normal", {
   weights: ["800"],
   subsets: ["cyrillic", "latin"],
 });
@@ -20,7 +20,7 @@ const montserratItalic = loadMontserrat("italic", {
 export const FONTS = {
   sans: inter.fontFamily,
   mono: mono.fontFamily,
-  caption: `"Gilroy", ${montserratItalic.fontFamily}, sans-serif`,
+  caption: `"Gilroy", ${montserratBold.fontFamily}, sans-serif`,
 };
 
 // Palette sampled directly from the presentation slides + Swiss dark editorial contrast

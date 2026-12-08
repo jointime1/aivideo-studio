@@ -225,7 +225,7 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
   pauseBreakSec = 0.55,
   fontSize = 44,
   bottom = 34,
-  topPercent = 58,
+  topPercent = 68,
   horizontalPadding = 36,
 }) => {
   const frame = useCurrentFrame();
@@ -287,7 +287,7 @@ export const KineticCaptions: React.FC<KineticCaptionsProps> = ({
             fontFamily: FONTS.caption,
             fontSize: dynamicSize,
             fontWeight: 800,
-            fontStyle: "italic",
+            fontStyle: "normal",
             textTransform: "uppercase",
             letterSpacing: "-0.015em",
             lineHeight: 1.05,
