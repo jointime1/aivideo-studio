@@ -39,6 +39,8 @@ export interface ShortVertical916Props {
   musicFile?: string;
   captions?: RemotionCaption[];
   words?: WordCue[];
+  /** Show on-screen captions (default true; set false for clean video while keeping captions for music sidechain ducking) */
+  showCaptions?: boolean;
   /** Vertical offset from bottom for captions on single-speaker shots (default 475) */
   captionsBottom?: number;
   /** Vertical offset from bottom for captions on 2-speaker vertical split shots (default 920 — right on the seam) */
@@ -68,6 +70,7 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
   bgVideo = "blender_hero_3d.mp4",
   captions,
   words = DEFAULT_SHORT_WORDS,
+  showCaptions = true,
   captionsBottom = 475,
   splitCaptionsBottom = 920,
   splitIntervals = [],
@@ -268,14 +271,16 @@ const ShortMainBody: React.FC<ShortVertical916Props> = ({
       )}
 
       {/* Safe-zone Kinetic Russian Captions (upright ExtraBold uppercase word-by-word; 68% single / 50% seam on splits) */}
-      <KineticCaptions
-        captions={captions}
-        words={words}
-        variant="gilroy_word"
-        topPercent={isSplitFrame ? 50 : 68}
-        bottom={activeCaptionsBottom}
-        horizontalPadding={44}
-      />
+      {showCaptions && (
+        <KineticCaptions
+          captions={captions}
+          words={words}
+          variant="gilroy_word"
+          topPercent={isSplitFrame ? 50 : 68}
+          bottom={activeCaptionsBottom}
+          horizontalPadding={44}
+        />
+      )}
     </AbsoluteFill>
   );
 };
